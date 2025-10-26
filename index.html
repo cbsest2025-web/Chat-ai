@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Mini AI Chat</title>
+  <style>
+    :root{
+      --bg:#0f1724; --card:#0b1220; --muted:#9aa5b1; --accent:#6ee7b7;
+      --user:#0ea5e9; --ai:#f8fafc;
+    }
+    body{
+      margin:0; font-family:Inter,ui-sans-serif,system-ui;
+      background:linear-gradient(180deg,#071028 0%, #0b1220 100%);
+      color:var(--ai); display:flex; align-items:center; justify-content:center;
+      min-height:100vh; padding:24px;
+    }
+    .app{width:100%;max-width:840px;background:var(--card);border-radius:12px;
+      box-shadow:0 10px 40px rgba(2,6,23,.7);overflow:hidden;display:flex;
+      flex-direction:column;min-height:560px;}
+    header{padding:18px 22px;border-bottom:1px solid rgba(255,255,255,.04);
+      display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+    header h1{margin:0;font-size:18px;letter-spacing:.2px}
+    .controls{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
+    .controls button, .controls select{
+      background:transparent;border:1px solid rgba(255,255,255,.06);
+      color:var(--muted);padding:6px 8px;border-radius:8px;
+    }
+    .chat{padding:18px;display:flex;flex-direction:column;gap:12px;overflow:auto;flex:1;}
+    .msg{max-width:78%;padding:12px 14px;border-radius:12px;line-height:1.35;word-break:break-word}
+    .msg.user{margin-left:auto;background:linear-gradient(90deg,#052c3a,#063048);
+      border:1px solid rgba(255,255,255,.03);color:var(--user)}
+    .msg.ai{background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.03)}
+    .meta{font-size:12px;color:var(--muted);margin-bottom:8px}
+    footer{padding:14px;border-top:1px solid rgba(255,255,255,.03);
+      display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+    input[type="text"]{flex:1;padding:10px 12px;border-radius:10px;
+      border:1px solid rgba(255,255,255,.04);background:transparent;color:var(--ai)}
+    button.send{padding:10px 14px;border-radius:10px;border:none;
+      background:linear-gradient(90deg,var(--accent),#34d399);color:#042027;font-weight:700}
+    .hint{font-size:12px;color:var(--muted);margin-left:8px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>Mini HTML AI Chat</h1>
+      <div class="controls">
+        <select id="mode">
+          <option value="local" selected>Local (no server)</option>
+          <option value="api">API (use backend)</option>
+        </select>
+        <button id="clearBtn">Clear</button>
+        <button id="saveBtn">Download Chat</button>
+      </div>
+    </header>
+
+    <div id="chat" class="chat"></div>
+
+    <footer>
+      <input id="prompt" type="text" placeholder="Say something..." autocomplete="off" />
+      <button id="sendBtn" class="send">Send</button>
+      <div class="hint" id="status">Local AI ready</div>
+    </footer>
+  </div>
+
+  <script>
+    const chatEl = document.getElementById('chat');
+    const promptEl = document.getElementById('prompt');
+    const sendBtn = document.getElementById('sendBtn');
+    const modeSelect = document.getElementById('mode');
+    const statusEl = document.getElementById('status');
+    const clearBtn = document.getElementById('clearBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    let convo = [];
+
+    function appendMessage(who, text){
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      meta.textContent = who === 'user' ? 'You' : 'AI';
+      const msg = document.createElement('div');
+      msg.className = 'msg ' + (who === 'user' ? 'user' : 'ai');
+      msg.textContent = text;
+      chatEl.append(meta,msg);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    function localAI(text){
+      const L = text.toLowerCase();
+      if(/\b(hi|hello|hey)\b/.test(L)) return "Hey there! How are you today?";
+      if(/\bjoke\b/.test(L)) return "Why did the web developer go broke? Because he used up all his cache!";
+      if(/\bdefine\b.*ai\b/.test(L)) return "AI stands for Artificial Intelligence — machines that can learn or make decisions like humans.";
+      if(/^\s*[\d+\-*/().\s]+\s*$/.test(text)) {
+        try { return "Result: " + Function('"use strict";return ('+text+')')(); }
+        catch { return "Sorry, I can’t calculate that."; }
+      }
+      return "You said: " + text;
+    }
+
+    async function sendMessage(){
+      const text = promptEl.value.trim();
+      if(!text) return;
+      appendMessage('user', text);
+      convo.push({role:'user', text});
+      promptEl.value = '';
+      statusEl.textContent = 'Thinking...';
+
+      let reply;
+      if(modeSelect.value === 'local'){
+        reply = localAI(text);
+      } else {
+        try {
+          const r = await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
+          const j = await r.json();
+          reply = j.reply || "No reply.";
+        } catch {
+          reply = "API not available. (Add backend later.)";
+        }
+      }
+      appendMessage('ai', reply);
+      convo.push({role:'ai', text: reply});
+      statusEl.textContent = 'Ready';
+    }
+
+    function downloadChat(){
+      if(convo.length === 0){ alert("No messages yet!"); return; }
+      const content = convo.map(m=>`${m.role.toUpperCase()}: ${m.text}`).join("\n\n");
+      const blob = new Blob([content], {type: "text/plain"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "chat-history.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    promptEl.addEventListener('keydown', e=>{
+      if(e.key==='Enter'){e.preventDefault();sendMessage();}
+    });
+    sendBtn.addEventListener('click', sendMessage);
+    clearBtn.addEventListener('click', ()=>{convo=[];chatEl.innerHTML='';});
+    saveBtn.addEventListener('click', downloadChat);
+
+    appendMessage('ai',"Hello! I'm your mini HTML AI. Type something to start chatting!");
+    convo.push({role:'ai', text:"Hello! I'm your mini HTML AI. Type something to start chatting!"});
+  </script>
+</body>
+</html>
